@@ -4,7 +4,7 @@ const SITE_URL = 'https://www.alipzn.com'
 const USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 
 let appConfig = {
-    ver: 20261010,
+    ver: 20261202,
     title: '泥鳅影院',
     site: SITE_URL,
     tabs: [
@@ -147,8 +147,11 @@ async function getTracks(ext) {
         }
     })
 
-    // Find corresponding episode lists
-    const panes = $('.tab-content .tab-pane, ul.myui-content__list')
+    // Find corresponding episode lists (avoid matching both outer tab-pane and inner ul.myui-content__list)
+    let panes = $('.tab-content .tab-pane')
+    if (panes.length === 0) {
+        panes = $('ul.myui-content__list')
+    }
     if (panes.length > 0) {
         panes.each((i, pane) => {
             const lineTitle = tabTitles[i] || ('线路 ' + (i + 1))

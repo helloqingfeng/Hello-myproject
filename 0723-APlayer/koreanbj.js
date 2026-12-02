@@ -3,7 +3,7 @@ const cheerio = createCheerio()
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 
 let appConfig = {
-    ver: 20261009,
+    ver: 20261202,
     title: 'Korean BJ Live',
     site: 'https://koreanbj.live',
     tabs: [
@@ -125,6 +125,20 @@ async function getCards(ext) {
     return jsonify({ list: cards })
 }
 
+function extractQueryMediaUrl(rawUrl) {
+    if (!rawUrl) return ''
+    const m = String(rawUrl).match(/[?&]url=([^&]+)/)
+    if (!m || !m[1]) return ''
+    let decoded = m[1]
+    try {
+        decoded = decodeURIComponent(decoded)
+    } catch (e) {}
+    if (decoded.startsWith('http') && (decoded.includes('.mp4') || decoded.includes('.m3u8')) && !decoded.includes('trailers') && !decoded.includes('bigbuckbunny') && !decoded.endsWith('.webm')) {
+        return decoded
+    }
+    return ''
+}
+
 async function getTracks(ext) {
     ext = argsify(ext)
     const targetUrl = ext.url || ''
@@ -156,70 +170,86 @@ async function getTracks(ext) {
         }
 
         if (embedUrl) {
-            try {
-                const { data: iframeHtml } = await $fetch.get(embedUrl, {
-                    headers: {
-                        'User-Agent': UA,
-                        Referer: targetUrl,
-                    },
+            const directFromQuery = extractQueryMediaUrl(embedUrl)
+            if (directFromQuery) {
+                tracks.push({
+                    name: 'MP4 官方直链',
+                    pan: '',
+                    ext: { url: directFromQuery, referer: embedUrl },
                 })
+            } else {
+                try {
+                    const { data: iframeHtml } = await $fetch.get(embedUrl, {
+                        headers: {
+                            'User-Agent': UA,
+                            Referer: targetUrl,
+                        },
+                    })
 
-                const ifrStr = String(iframeHtml)
+                    const ifrStr = String(iframeHtml)
 
-                // 2. 检查并解密 VOE (io12379storege/voe.sx) 加密数据包
-                const jsonMatch = ifrStr.match(/<script\s+type=["']application\/json["']>([\s\S]*?)<\/script>/i)
-                if (jsonMatch) {
-                    try {
-                        const payloadArray = JSON.parse(jsonMatch[1])
-                        const payloadStr = Array.isArray(payloadArray) ? payloadArray[0] : payloadArray
-                        const decoded = decodeVoe(payloadStr)
-                        if (decoded) {
-                            if (decoded.source && decoded.source.includes('.m3u8')) {
+                    // 2. 检查并解密 VOE (io12379storege/voe.sx) 加密数据包
+                    const jsonMatch = ifrStr.match(/<script\s+type=["']application\/json["']>([\s\S]*?)<\/script>/i)
+                    if (jsonMatch) {
+                        try {
+                            const payloadArray = JSON.parse(jsonMatch[1])
+                            const payloadStr = Array.isArray(payloadArray) ? payloadArray[0] : payloadArray
+                            const decoded = decodeVoe(payloadStr)
+                            if (decoded) {
+                                if (decoded.source && decoded.source.includes('.m3u8')) {
+                                    tracks.push({
+                                        name: 'HLS 超清原画',
+                                        pan: '',
+                                        ext: { url: decoded.source, referer: embedUrl },
+                                    })
+                                }
+                                if (decoded.direct_access_url && (decoded.direct_access_url.includes('.mp4') || decoded.direct_access_url.includes('.m3u8'))) {
+                                    tracks.push({
+                                        name: 'MP4 极速直链',
+                                        pan: '',
+                                        ext: { url: decoded.direct_access_url, referer: embedUrl },
+                                    })
+                                }
+                            }
+                        } catch (e) {}
+                    }
+
+                    // 3. 嵌入页常规直接提取 (过滤测试视频和预告片)
+                    if (!tracks.length) {
+                        const fileMatch = ifrStr.match(/file:\s*["']([^"']+)["']/)
+                        if (fileMatch) {
+                            let streamUrl = fileMatch[1].replace(/\\\//g, '/')
+                            if (!streamUrl.includes('bigbuckbunny') && !streamUrl.includes('trailers')) {
                                 tracks.push({
-                                    name: 'HLS 超清原画',
+                                    name: '高清播放',
                                     pan: '',
-                                    ext: { url: decoded.source },
+                                    ext: { url: streamUrl, referer: embedUrl },
                                 })
                             }
-                            if (decoded.direct_access_url && (decoded.direct_access_url.includes('.mp4') || decoded.direct_access_url.includes('.m3u8'))) {
-                                tracks.push({
-                                    name: 'MP4 极速直链',
-                                    pan: '',
-                                    ext: { url: decoded.direct_access_url },
-                                })
-                            }
-                        }
-                    } catch (e) {}
-                }
-
-                // 3. 嵌入页常规直接提取 (过滤测试视频和预告片)
-                if (!tracks.length) {
-                    const fileMatch = ifrStr.match(/file:\s*["']([^"']+)["']/)
-                    if (fileMatch) {
-                        let streamUrl = fileMatch[1].replace(/\\\//g, '/')
-                        if (!streamUrl.includes('bigbuckbunny') && !streamUrl.includes('trailers')) {
-                            tracks.push({
-                                name: '高清播放',
-                                pan: '',
-                                ext: { url: streamUrl },
-                            })
                         }
                     }
-                }
-            } catch (err) {}
+                } catch (err) {}
+            }
         }
 
-        // 4. 详情页兜底提取 (严格过滤 .webm 和 trailers 广告片段)
+        // 4. 详情页兜底提取 (支持解包 embed ?url=，并严格过滤 embed/php 网页、.webm 和 trailers 广告片段)
         if (!tracks.length) {
             const directMatch = htmlStr.match(/https?:\/\/[^\s"'<>]+\.(?:m3u8|mp4)[^\s"'<>]*/g)
             if (directMatch && directMatch.length > 0) {
                 const unique = Array.from(new Set(directMatch))
-                unique.forEach((mUrl, i) => {
-                    if (!mUrl.includes('trailers') && !mUrl.includes('bigbuckbunny') && !mUrl.endsWith('.webm')) {
+                const addedUrls = new Set()
+                unique.forEach((mUrl) => {
+                    const unpacked = extractQueryMediaUrl(mUrl)
+                    const finalUrl = unpacked || mUrl
+                    if (!unpacked && (finalUrl.includes('/embed/') || finalUrl.includes('.php?'))) {
+                        return
+                    }
+                    if (!finalUrl.includes('trailers') && !finalUrl.includes('bigbuckbunny') && !finalUrl.endsWith('.webm') && !addedUrls.has(finalUrl)) {
+                        addedUrls.add(finalUrl)
                         tracks.push({
-                            name: `播放源 ${i + 1}`,
+                            name: `播放源 ${tracks.length + 1}`,
                             pan: '',
-                            ext: { url: mUrl },
+                            ext: { url: finalUrl, referer: unpacked ? mUrl : targetUrl },
                         })
                     }
                 })
@@ -243,7 +273,15 @@ async function getPlayinfo(ext) {
     if (!url) {
         return jsonify({ urls: [] })
     }
-    return jsonify({ urls: [url] })
+    return jsonify({
+        urls: [url],
+        headers: [
+            {
+                'User-Agent': UA,
+                Referer: ext.referer || (appConfig.site + '/'),
+            },
+        ],
+    })
 }
 
 async function search(ext) {

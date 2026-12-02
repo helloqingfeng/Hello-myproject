@@ -3,7 +3,7 @@ const cheerio = createCheerio()
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 let appConfig = {
-    ver: 20261002,
+    ver: 20261202,
     title: 'HStream',
     site: 'https://hstream.moe',
     tabs: [
@@ -147,9 +147,9 @@ async function getTracks(ext) {
 
                 if (apiData && apiData.stream_url && (apiData.stream_domains || apiData.asia_stream_domains)) {
                     const { stream_domains = [], stream_url, asia_stream_domains = [] } = apiData
-                    const domains = asia_stream_domains.length > 0
-                        ? asia_stream_domains.concat(stream_domains)
-                        : stream_domains
+                    const domains = stream_domains.length > 0
+                        ? stream_domains.concat(asia_stream_domains)
+                        : asia_stream_domains
 
                     const uniqueDomains = Array.from(new Set(domains))
 
@@ -207,7 +207,15 @@ async function getPlayinfo(ext) {
     if (!url) {
         return jsonify({ urls: [] })
     }
-    return jsonify({ urls: [url] })
+    return jsonify({
+        urls: [url],
+        headers: [
+            {
+                'User-Agent': UA,
+                Referer: appConfig.site + '/',
+            },
+        ],
+    })
 }
 
 async function search(ext) {

@@ -4,7 +4,7 @@ const SITE_URL = 'https://www.xvideos.com'
 const USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 
 let appConfig = {
-    ver: 20261118,
+    ver: 20261202,
     title: 'XVIDEOS',
     site: SITE_URL,
     tabs: [
@@ -46,18 +46,24 @@ function parseCards(html) {
 
     $('.thumb-block, div[id^="video_"]').each((_, el) => {
         const item = $(el)
-        const link = item.find('p.title a, .thumb a').first()
-        let href = link.attr('href') || ''
+        const titleLink = item.find('p.title a').first()
+        const thumbLink = item.find('.thumb a').first()
+        const link = titleLink.length ? titleLink : thumbLink
+        let href = link.attr('href') || thumbLink.attr('href') || ''
         if (!href) return
         if (href.startsWith('/')) href = SITE_URL + href
         if (seen.has(href)) return
         seen.add(href)
 
-        let title = link.attr('title') || link.text().trim()
-        title = title.replace(/\s+/g, ' ').trim()
-        if (!title || title === '720p' || title === '1080p') {
-            const pTitle = item.find('p.title a').text().trim()
-            if (pTitle) title = pTitle
+        let title = (titleLink.attr('title') || titleLink.text() || '').replace(/\s+/g, ' ').trim()
+        if (!title || /^\d+p(?:CC)?$/i.test(title)) {
+            const fallbackTitle = (thumbLink.attr('title') || '').replace(/\s+/g, ' ').trim()
+            if (fallbackTitle && !/^\d+p(?:CC)?$/i.test(fallbackTitle)) {
+                title = fallbackTitle
+            } else {
+                const pTitle = item.find('p.title').text().replace(/\s+/g, ' ').trim()
+                if (pTitle) title = pTitle
+            }
         }
 
         const img = item.find('img').first()

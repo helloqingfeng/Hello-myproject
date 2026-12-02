@@ -9,7 +9,7 @@ const DEFAULT_HEADERS = {
 }
 
 let appConfig = {
-    ver: 20261118,
+    ver: 20261202,
     title: 'Pornhub',
     site: SITE_URL,
     tabs: [
@@ -115,6 +115,54 @@ async function getCards(ext) {
     return jsonify({ list: cards })
 }
 
+function extractMediaDefinitions(html) {
+    if (!html) return []
+    let idx = html.indexOf('"mediaDefinitions"')
+    if (idx < 0) idx = html.indexOf('mediaDefinitions')
+    if (idx < 0) return []
+    const start = html.indexOf('[', idx)
+    if (start < 0) return []
+
+    let depth = 0
+    let inStr = false
+    let quoteChar = ''
+    let esc = false
+    for (let i = start; i < html.length; i++) {
+        const ch = html[i]
+        if (esc) {
+            esc = false
+            continue
+        }
+        if (ch === '\\') {
+            esc = true
+            continue
+        }
+        if (inStr) {
+            if (ch === quoteChar) inStr = false
+            continue
+        }
+        if (ch === '"' || ch === "'") {
+            inStr = true
+            quoteChar = ch
+            continue
+        }
+        if (ch === '[') {
+            depth++
+        } else if (ch === ']') {
+            depth--
+            if (depth === 0) {
+                try {
+                    const parsed = JSON.parse(html.slice(start, i + 1))
+                    return Array.isArray(parsed) ? parsed : []
+                } catch (e) {
+                    return []
+                }
+            }
+        }
+    }
+    return []
+}
+
 async function getTracks(ext) {
     ext = argsify(ext)
     let vkey = ext.vkey || ''
@@ -139,12 +187,7 @@ async function getTracks(ext) {
                 },
             })
             const html = getHtml(res)
-            const m = html.match(/mediaDefinitions\s*:\s*(\[[\s\S]*?\])\s*,\s*videoUrl/) || html.match(/mediaDefinitions\s*:\s*(\[[\s\S]*?\])\s*,/)
-            if (m && m[1]) {
-                try {
-                    mediaDefs = JSON.parse(m[1])
-                } catch (e) {}
-            }
+            mediaDefs = extractMediaDefinitions(html)
         } catch (e) {}
     }
 
@@ -153,21 +196,17 @@ async function getTracks(ext) {
         try {
             const res = await $fetch.get(detailUrl, { headers: DEFAULT_HEADERS })
             const html = getHtml(res)
-            const m = html.match(/mediaDefinitions\s*:\s*(\[[\s\S]*?\])\s*,\s*videoUrl/) || html.match(/mediaDefinitions\s*:\s*(\[[\s\S]*?\])\s*,/)
-            if (m && m[1]) {
-                try {
-                    mediaDefs = JSON.parse(m[1])
-                } catch (e) {}
-            }
+            mediaDefs = extractMediaDefinitions(html)
         } catch (e) {}
     }
 
     if (Array.isArray(mediaDefs) && mediaDefs.length > 0) {
-        // 先排 HLS 流，后排 MP4
+        // 先排 HLS 流，后排 MP4 直链
         const hlsList = mediaDefs.filter(d => (d.format === 'hls' || (d.videoUrl && d.videoUrl.includes('.m3u8'))) && d.videoUrl)
-        const mp4List = mediaDefs.filter(d => d.format === 'mp4' && d.videoUrl)
+        const mp4List = mediaDefs.filter(d => d.format === 'mp4' && d.videoUrl && !d.videoUrl.includes('/video/get_media'))
+        const mp4ApiList = mediaDefs.filter(d => d.format === 'mp4' && d.videoUrl && d.videoUrl.includes('/video/get_media'))
 
-        hlsList.forEach((item, idx) => {
+        hlsList.forEach((item) => {
             const quality = item.quality ? (Array.isArray(item.quality) ? item.quality.join('/') : item.quality) + 'p' : '自适应'
             tracks.push({
                 name: `HLS 超清 (${quality})`,
@@ -176,7 +215,7 @@ async function getTracks(ext) {
             })
         })
 
-        mp4List.forEach((item, idx) => {
+        mp4List.forEach((item) => {
             const quality = item.quality ? (Array.isArray(item.quality) ? item.quality.join('/') : item.quality) + 'p' : '标清'
             tracks.push({
                 name: `MP4 直链 (${quality})`,
@@ -184,6 +223,27 @@ async function getTracks(ext) {
                 ext: { url: item.videoUrl, referer: SITE_URL + '/' },
             })
         })
+
+        // 若无 HLS 且存在 get_media 接口，则请求接口解析实际 MP4 直链
+        if (hlsList.length === 0 && mp4List.length === 0 && mp4ApiList.length > 0) {
+            try {
+                const apiRes = await $fetch.get(mp4ApiList[0].videoUrl, { headers: DEFAULT_HEADERS })
+                const apiRaw = getHtml(apiRes)
+                const mp4Items = JSON.parse(apiRaw)
+                if (Array.isArray(mp4Items)) {
+                    mp4Items.forEach((item) => {
+                        if (item && item.videoUrl) {
+                            const quality = item.quality ? item.quality + 'p' : 'MP4'
+                            tracks.push({
+                                name: `MP4 直链 (${quality})`,
+                                pan: '',
+                                ext: { url: item.videoUrl, referer: SITE_URL + '/' },
+                            })
+                        }
+                    })
+                }
+            } catch (e) {}
+        }
     }
 
     return jsonify({

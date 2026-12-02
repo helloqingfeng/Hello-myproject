@@ -4,7 +4,7 @@ const SITE = 'http://103.236.72.182:3688'
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 
 let appConfig = {
-    ver: 20261002,
+    ver: 20261202,
     title: '103影视资源库',
     site: SITE,
     tabs: [
@@ -74,6 +74,9 @@ async function getCards(ext) {
     return jsonify({ list })
 }
 
+const SOURCE_PRIORITY = ['ffm3u8', 'dyttm3u8', 'lzm3u8', 'zijianm3u8', 'JD4K', 'CO4K', 'NBY', 'bfzym3u8']
+const OFFICIAL_PLAYER_KEYS = new Set(['qq', 'mgtv', 'qiyi', 'youku', 'bilibili', 'sohu', 'letv', 'pptv'])
+
 async function getTracks(ext) {
     ext = argsify(ext)
     const id = ext.id || ext.url || ext.vod_id || ''
@@ -89,7 +92,7 @@ async function getTracks(ext) {
     })
 
     const json = typeof data === 'string' ? JSON.parse(data) : data
-    const list = []
+    const groups = []
 
     if (json && Array.isArray(json.list) && json.list.length > 0) {
         const item = json.list[0]
@@ -126,16 +129,24 @@ async function getTracks(ext) {
             })
 
             if (tracks.length > 0) {
-                const groupTitle = SOURCE_NAMES[fromKey] || fromKey.toUpperCase()
-                list.push({
-                    title: groupTitle,
+                const isOfficialHtml = OFFICIAL_PLAYER_KEYS.has(fromKey) || tracks.every(t => /\.html?(?:$|\?)/i.test(t.ext.url))
+                const priorityIdx = SOURCE_PRIORITY.indexOf(fromKey)
+                groups.push({
+                    title: SOURCE_NAMES[fromKey] || fromKey.toUpperCase(),
                     tracks: tracks,
+                    isOfficialHtml: isOfficialHtml,
+                    priority: priorityIdx >= 0 ? priorityIdx : 100 + i,
                 })
             }
         })
     }
 
-    return jsonify({ list })
+    const directGroups = groups.filter(g => !g.isOfficialHtml)
+    const finalGroups = (directGroups.length > 0 ? directGroups : groups)
+        .sort((a, b) => a.priority - b.priority)
+        .map(g => ({ title: g.title, tracks: g.tracks }))
+
+    return jsonify({ list: finalGroups })
 }
 
 async function getPlayinfo(ext) {

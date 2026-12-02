@@ -1,22 +1,11 @@
 /**
- * TVS / PeekPro / CatVod 兼容全源合集订阅 (12站)
+ * TVS / PeekPro / CatVod 兼容全源合集订阅 (9站)
  * 支持: .js 订阅、index.js.md5 校验、index.js 目录自动读取
  */
 
 const config = {
   "wallpaper": "https://api.likepoems.com/img/nature",
   "sites": [
-    {
-      "key": "libvio",
-      "name": "🎬 Libvio 影视",
-      "type": 3,
-      "api": "csp_libvio",
-      "ext": "https://raw.githubusercontent.com/helloqingfeng/Hello-myproject/gh-pages/0723-APlayer/libvio.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 0
-    },
     {
       "key": "dbku",
       "name": "🎯 独播库",
@@ -34,28 +23,6 @@ const config = {
       "type": 3,
       "api": "csp_zip0",
       "ext": "https://raw.githubusercontent.com/helloqingfeng/Hello-myproject/gh-pages/0723-APlayer/zip0.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 0
-    },
-    {
-      "key": "kxyy",
-      "name": "🍿 开心影院",
-      "type": 3,
-      "api": "csp_kxyy",
-      "ext": "https://raw.githubusercontent.com/helloqingfeng/Hello-myproject/gh-pages/0723-APlayer/kxyy.js",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 0
-    },
-    {
-      "key": "dpw66",
-      "name": "🎞️ 66大片网",
-      "type": 3,
-      "api": "csp_dpw66",
-      "ext": "https://raw.githubusercontent.com/helloqingfeng/Hello-myproject/gh-pages/0723-APlayer/dpw66.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
