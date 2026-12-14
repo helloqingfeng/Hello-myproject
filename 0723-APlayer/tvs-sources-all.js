@@ -1,5 +1,5 @@
 /**
- * TVS / PeekPro / CatVod 兼容全源合集订阅 (9站)
+ * TVS / PeekPro / CatVod 兼容全源合集订阅 (10站)
  * 支持: .js 订阅、index.js.md5 校验、index.js 目录自动读取
  */
 
@@ -99,6 +99,17 @@ const config = {
       "type": 3,
       "api": "csp_sexbjcam",
       "ext": "https://raw.githubusercontent.com/helloqingfeng/Hello-myproject/gh-pages/0723-APlayer/sexbjcam.js",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 0
+    },
+    {
+      "key": "nivod",
+      "name": "🎬 泥视频",
+      "type": 3,
+      "api": "csp_nivod",
+      "ext": "https://raw.githubusercontent.com/helloqingfeng/Hello-myproject/gh-pages/0723-APlayer/nivod.js",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
